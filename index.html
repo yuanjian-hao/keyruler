@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>钥匙精密测量工具</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <style>
+        * {
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #1a1a2e;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            min-height: 100vh;
+        }
+        .container {
+            max-width: 1200px;
+            width: 100%;
+            background: #16213e;
+            border-radius: 20px;
+            padding: 20px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+        }
+        .toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 15px;
+            padding: 10px;
+            background: #0f3460;
+            border-radius: 12px;
+        }
+        .btn {
+            background: #e94560;
+            border: none;
+            color: white;
+            padding: 8px 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.2s;
+            font-weight: bold;
+        }
+        .btn:hover { background: #ff6b6b; transform: scale(1.02); }
+        .btn-secondary { background: #533483; }
+        .btn-secondary:hover { background: #7c5cbf; }
+        .btn-green { background: #2ecc71; }
+        .btn-green:hover { background: #27ae60; }
+        .canvas-wrapper {
+            background: #0a0a1a;
+            border-radius: 12px;
+            overflow: auto;
+            text-align: center;
+            position: relative;
+            border: 2px solid #e94560;
+        }
+        canvas {
+            display: block;
+            margin: 0 auto;
+            cursor: crosshair;
+            background: #1a1a2e;
+            max-width: 100%;
+            height: auto;
+        }
+        .control-panel {
+            margin-top: 15px;
+            padding: 15px;
+            background: #0f3460;
+            border-radius: 12px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+            align-items: flex-end;
+        }
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+        .control-group label {
+            font-size: 12px;
+            color: #ccc;
+        }
+        input {
+            padding: 8px 12px;
+            border-radius: 8px;
+            border: none;
+            background: #1a1a2e;
+            color: white;
+            width: 100px;
+        }
+        .line-list {
+            background: #1a1a2e;
+            border-radius: 8px;
+            padding: 10px;
+            max-height: 120px;
+            overflow-y: auto;
+            flex: 1;
+            min-width: 200px;
+        }
+        .line-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 4px 8px;
+            margin: 2px 0;
+            background: #0f3460;
+            border-radius: 6px;
+            font-size: 12px;
+            cursor: pointer;
+        }
+        .line-item.selected {
+            background: #e94560;
+        }
+        .status-bar {
+            margin-top: 10px;
+            padding: 8px;
+            background: #0a0a1a;
+            border-radius: 8px;
+            font-size: 12px;
+            color: #2ecc71;
+            font-family: monospace;
+        }
+        @media (max-width: 768px) {
+            .btn { padding: 6px 12px; font-size: 12px; }
+            .control-group label { font-size: 10px; }
+            input { width: 70px; }
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="toolbar">
+        <button class="btn" id="uploadBtn">📁 上传图片</button>
+        <button class="btn btn-secondary" id="zoomInBtn">🔍 放大 +</button>
+        <button class="btn btn-secondary" id="zoomOutBtn">🔍 缩小 -</button>
+        <button class="btn btn-secondary" id="resetViewBtn">🔄 重置视图</button>
+        <button class="btn btn-secondary" id="rotateLeftBtn">↩️ 左微调1°</button>
+        <button class="btn btn-secondary" id="rotateRightBtn">↪️ 右微调1°</button>
+        <button class="btn btn-secondary" id="rotate90LeftBtn">🔄 左旋90°</button>
+        <button class="btn btn-secondary" id="rotate90RightBtn">🔄 右旋90°</button>
+        <button class="btn btn-secondary" id="resetAngleBtn">🎯 复原角度</button>
+        <button class="btn btn-green" id="exportBtn">📋 导出数据</button>
+        <button class="btn btn-green" id="saveImageBtn">💾 保存图片</button>
+    </div>
+    
+    <div class="canvas-wrapper">
+        <canvas id="mainCanvas" width="800" height="500"></canvas>
+    </div>
+    
+    <div class="control-panel">
+        <div class="control-group">
+            <label>📏 基准实际尺寸 (mm)</label>
+            <input type="number" id="realSize" value="9.0" step="0.1">
+        </div>
+        <div class="control-group">
+            <label>🎯 选中的线</label>
+            <input type="text" id="selectedLineId" readonly placeholder="点击线条选中">
+        </div>
+        <button class="btn" id="calibrateBtn">⚡ 校准</button>
+        <button class="btn btn-secondary" id="addLineBtn">➕ 加线</button>
+        <button class="btn btn-secondary" id="deleteLineBtn">❌ 删线</button>
+        <button class="btn btn-secondary" id="divideBtn">📐 均分</button>
+        
+        <div class="line-list" id="lineList">
+            <div style="color:#aaa; text-align:center;">点击【加线】创建测量线</div>
+        </div>
+    </div>
+    <div class="status-bar" id="statusBar">
+        💡 操作提示：点击【上传图片】→ 点击【加线】画线 → 拖动线的两端对准钥匙上的基准位置 → 输入9.0mm → 点击【校准】
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('mainCanvas');
+    const ctx = canvas.getContext('2d');
+    const fileInput = document.createElement('input');
+    fileInput.type = 'file';
+    fileInput.accept = 'image/*';
+    
+    let img = new Image();
+    let imgLoaded = false;
+    let scale = 1;
+    let offsetX = 0, offsetY = 0;
+    let rotation = 0;
+    let lines = [];
+    let nextId = 1;
+    let selectedLineId = null;
+    let pxPerMm = null;
+    let referenceLineId = null;
+    
+    let isDraggingCanvas = false;
+    let dragStartX = 0, dragStartY = 0;
+    let dragStartOffsetX = 0, dragStartOffsetY = 0;
+    let isDraggingEndpoint = false;
+    let draggingLineId = null;
+    let draggingEndpoint = null;
+    let initialPinchDistance = 0;
+    let initialScale = 1;
+    
+    function updateStatus(msg, isError = false) {
+        const bar = document.getElementById('statusBar');
+        bar.innerHTML = `📌 ${msg}`;
+        bar.style.color = isError ? '#e74c3c' : '#2ecc71';
+        setTimeout(() => {
+            if (!isError) bar.style.color = '#2ecc71';
+        }, 2000);
+    }
+    
+    function updateLineListUI() {
+        const container = document.getElementById('lineList');
+        if (lines.length === 0) {
+            container.innerHTML = '<div style="color:#aaa; text-align:center;">点击【加线】创建测量线</div>';
+            return;
+        }
+        container.innerHTML = lines.map(line => `
+            <div class="line-item ${selectedLineId === line.id ? 'selected' : ''}" 
+                 onclick="selectLineById(${line.id})">
+                <span>📏 线${line.id}</span>
+                <span>${line.realLength !== undefined && line.realLength !== null ? line.realLength.toFixed(2) + 'mm' : '未校准'}</span>
+            </div>
+        `).join('');
+    }
+    
+    window.selectLineById = function(id) {
+        selectedLineId = id;
+        document.getElementById('selectedLineId').value = `线 ${id}`;
+        updateLineListUI();
+        drawCanvas();
+    };
+    
+    function worldToScreen(x, y) {
+        const rad = rotation * Math.PI / 180;
+        const cos = Math.cos(rad), sin = Math.sin(rad);
+        const cx = canvas.width / 2;
+        const cy = canvas.height / 2;
+        let rx = (x - cx) * cos - (y - cy) * sin + cx;
+        let ry = (x - cx) * sin + (y - cy) * cos + cx;
+        return {
+            x: rx * scale + offsetX,
+            y: ry * scale + offsetY
+        };
+    }
+    
+    function screenToWorld(screenX, screenY) {
+        let wx = (screenX - offsetX) / scale;
+        let wy = (screenY - offsetY) / scale;
+        const rad = -rotation * Math.PI / 180;
+        const cos = Math.cos(rad), sin = Math.sin(rad);
+        const cx = canvas.width / 2;
+        const cy = canvas.height / 2;
+        return {
+            x: (wx - cx) * cos - (wy - cy) * sin + cx,
+            y: (wx - cx) * sin + (wy - cy) * cos + cx
+        };
+    }
+    
+    function pixelDistance(x1, y1, x2, y2) {
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        return Math.sqrt(dx*dx + dy*dy);
+    }
+    
+    function calibrate() {
+        if (!imgLoaded) {
+            updateStatus('请先上传图片', true);
+            return;
+        }
+        if (selectedLineId === null) {
+            updateStatus('请先选中一条测量线作为基准', true);
+            return;
+        }
+        const line = lines.find(l => l.id === selectedLineId);
+        if (!line) return;
+        
+        const realSize = parseFloat(document.getElementById('realSize').value);
+        if (isNaN(realSize) || realSize <= 0) {
+            updateStatus('请输入有效的实际尺寸(mm)', true);
+            return;
+        }
+        
+        const pxDist = pixelDistance(line.x1, line.y1, line.x2, line.y2);
+        if (pxDist < 1) {
+            updateStatus('基准线距离太短，无法校准', true);
+            return;
+        }
+        
+        pxPerMm = pxDist / realSize;
+        referenceLineId = line.id;
+        
+        for (let l of lines) {
+            const dist = pixelDistance(l.x1, l.y1, l.x2, l.y2);
+            l.realLength = dist / pxPerMm;
+        }
+        
+        updateStatus(`校准完成！比例: ${pxPerMm.toFixed(4)} 像素/毫米`, false);
+        updateLineListUI();
+        drawCanvas();
+    }
+    
+    function addLine() {
+        if (!imgLoaded) {
+            updateStatus('请先上传图片', true);
+            return;
+        }
+        const cx = canvas.width / 2;
+        const cy = canvas.height / 2;
+        const newLine = {
+            id: nextId++,
+            x1: cx - 50,
+            y1: cy,
+            x2: cx + 50,
+            y2: cy,
+            realLength: pxPerMm ? (100 / pxPerMm) : null
+        };
+        lines.push(newLine);
+        selectedLineId = newLine.id;
+        document.getElementById('selectedLineId').value = `线 ${newLine.id}`;
+        updateLineListUI();
+        drawCanvas();
+        updateStatus(`已添加线 ${newLine.id}，拖动端点可调整`, false);
+    }
+    
+    function deleteSelectedLine() {
+        if (selectedLineId === null) {
+            updateStatus('请先选中要删除的线', true);
+            return;
+        }
+        const index = lines.findIndex(l => l.id === selectedLineId);
+        if (index !== -1) {
+            lines.splice(index, 1);
+            if (referenceLineId === selectedLineId) {
+                referenceLineId = null;
+                pxPerMm = null;
+            }
+            selectedLineId = lines.length > 0 ? lines[0].id : null;
+            document.getElementById('selectedLineId').value = selectedLineId ? `线 ${selectedLineId}` : '';
+            updateLineListUI();
+            drawCanvas();
+            updateStatus('已删除线条', false);
+        }
+    }
+    
+    function divideLines() {
+        if (selectedLineId === null) {
+            updateStatus('请先选中一条基准线', true);
+            return;
+        }
+        const baseLine = lines.find(l => l.id === selectedLineId);
+        if (!baseLine) return;
+        
+        const dx = baseLine.x2 - baseLine.x1;
+        const dy = baseLine.y2 - baseLine.y1;
+        const length = Math.sqrt(dx*dx + dy*dy);
+        if (length < 1) return;
+        
+        const nx = -dy / length;
+        const ny = dx / length;
+        const spacing = 30;
+        
+        for (let sign = -1; sign <= 1; sign++) {
+            if (sign === 0) continue;
+            for (let i = 1; i <= 3; i++) {
+                const offset = sign * i * spacing;
+                const newX1 = baseLine.x1 + nx * offset;
+                const newY1 = baseLine.y1 + ny * offset;
+                const newX2 = baseLine.x2 + nx * offset;
+                const newY2 = baseLine.y2 + ny * offset;
+                
+                const newLine = {
+                    id: nextId++,
+                    x1: newX1, y1: newY1,
+                    x2: newX2, y2: newY2,
+                    realLength: pxPerMm ? (pixelDistance(newX1,newY1,newX2,newY2) / pxPerMm) : null
+                };
+                lines.push(newLine);
+            }
+        }
+        
+        updateStatus('已生成均分线', false);
+        updateLineListUI();
+        drawCanvas();
+    }
+    
+    function drawCanvas() {
+        if (!ctx) return;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = '#1a1a2e';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        
+        if (imgLoaded && img.complete && img.naturalWidth > 0) {
+            ctx.save();
+            ctx.translate(canvas.width/2, canvas.height/2);
+            ctx.rotate(rotation * Math.PI / 180);
+            ctx.scale(scale, scale);
+            ctx.drawImage(img, -img.width/2, -img.height/2, img.width, img.height);
+            ctx.restore();
+        } else if (imgLoaded) {
+            ctx.fillStyle = '#2c3e50';
+            ctx.font = '16px Arial';
+            ctx.fillText('加载图片中...', canvas.width/2-60, canvas.height/2);
+        } else {
+            ctx.fillStyle = '#5a6e8a';
+            ctx.font = '14px Arial';
+            ctx.fillText('点击【上传图片】开始', canvas.width/2-100, canvas.height/2);
+        }
+        
+        for (let line of lines) {
+            const isSelected = (selectedLineId === line.id);
+            const sp = worldToScreen(line.x1, line.y1);
+            const ep = worldToScreen(line.x2, line.y2);
+            
+            ctx.beginPath();
+            ctx.moveTo(sp.x, sp.y);
+            ctx.lineTo(ep.x, ep.y);
+            ctx.strokeStyle = isSelected ? '#e94560' : '#f1c40f';
+            ctx.lineWidth = isSelected ? 3 : 2;
+            ctx.stroke();
+            
+            ctx.fillStyle = isSelected ? '#ff6b6b' : '#f39c12';
+            ctx.beginPath();
+            ctx.arc(sp.x, sp.y, 6, 0, 2*Math.PI);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(ep.x, ep.y, 6, 0, 2*Math.PI);
+            ctx.fill();
+            
+            if (line.realLength !== null && pxPerMm !== null) {
+                const midX = (sp.x + ep.x)/2;
+                const midY = (sp.y + ep.y)/2;
+                ctx.fillStyle = '#fff';
+                ctx.font = 'bold 12px Arial';
+                ctx.fillText(`${line.realLength.toFixed(2)}mm`, midX-20, midY-8);
+            }
+        }
+        
+        if (pxPerMm !== null) {
+            ctx.fillStyle = '#2ecc71';
+            ctx.font = '12px monospace';
+            ctx.fillText(`✅ 已校准: ${pxPerMm.toFixed(3)} px/mm`, 10, 25);
+        }
+    }
+    
+    function handleCanvasMouseDown(e) {
+        e.preventDefault();
+        const rect = canvas.getBoundingClientRect();
+        const mouseX = (e.clientX - rect.left) * (canvas.width / rect.width);
+        const mouseY = (e.clientY - rect.top) * (canvas.height / rect.height);
+        
+        for (let line of lines) {
+            const sp = worldToScreen(line.x1, line.y1);
+            const ep = worldToScreen(line.x2, line.y2);
+            const distToStart = Math.hypot(mouseX - sp.x, mouseY - sp.y);
+            const distToEnd = Math.hypot(mouseX - ep.x, mouseY - ep.y);
+            
+            if (distToStart < 10) {
+                isDraggingEndpoint = true;
+                draggingLineId = line.id;
+                draggingEndpoint = 'start';
+                return;
+            } else if (distToEnd < 10) {
+                isDraggingEndpoint = true;
+                draggingLineId = line.id;
+                draggingEndpoint = 'end';
+                return;
+            }
+        }
+        
+        for (let line of lines) {
+            const sp = worldToScreen(line.x1, line.y1);
+            const ep = worldToScreen(line.x2, line.y2);
+            const dist = pointToSegmentDistance(mouseX, mouseY, sp.x, sp.y, ep.x, ep.y);
+            if (dist < 8) {
+                selectedLineId = line.id;
+                document.getElementById('selectedLineId').value = `线 ${line.id}`;
+                updateLineListUI();
+                drawCanvas();
+                return;
+            }
+        }
+        
+        isDraggingCanvas = true;
+        dragStartX = e.clientX;
+        dragStartY = e.clientY;
+        dragStartOffsetX = offsetX;
+        dragStartOffsetY = offsetY;
+    }
+    
+    function pointToSegmentDistance(px, py, x1, y1, x2, y2) {
+        const ax = px - x1, ay = py - y1;
+        const bx = x2 - x1, by = y2 - y1;
+        const dot = ax * bx + ay * by;
+        const len2 = bx * bx + by * by;
+        if (len2 === 0) return Math.hypot(ax, ay);
+        let t = dot / len2;
+        t = Math.max(0, Math.min(1, t));
+        const projX = x1 + t * bx;
+        const projY = y1 + t * by;
+        return Math.hypot(px - projX, py - projY);
+    }
+    
+    function handleCanvasMouseMove(e) {
+        if (isDraggingCanvas) {
+            const dx = e.clientX - dragStartX;
+            const dy = e.clientY - dragStartY;
+            offsetX = dragStartOffsetX + dx;
+            offsetY = dragStartOffsetY + dy;
+            drawCanvas();
+        } else if (isDraggingEndpoint && draggingLineId !== null) {
+            const rect = canvas.getBoundingClientRect();
+            let mouseX = (e.clientX - rect.left) * (canvas.width / rect.width);
+            let mouseY = (e.clientY - rect.top) * (canvas.height / rect.height);
+            const worldPos = screenToWorld(mouseX, mouseY);
+            
+            const line = lines.find(l => l.id === draggingLineId);
+            if (line) {
+                if (draggingEndpoint === 'start') {
+                    line.x1 = worldPos.x;
+                    line.y1 = worldPos.y;
+                } else {
+                    line.x2 = worldPos.x;
+                    line.y2 = worldPos.y;
+                }
+                if (pxPerMm !== null) {
+                    const dist = pixelDistance(line.x1, line.y1, line.x2, line.y2);
+                    line.realLength = dist / pxPerMm;
+                }
+                updateLineListUI();
+                drawCanvas();
+            }
+        }
+    }
+    
+    function handleCanvasMouseUp() {
+        isDraggingCanvas = false;
+        isDraggingEndpoint = false;
+        draggingLineId = null;
+        draggingEndpoint = null;
+    }
+    
+    function getTouchDistance(touches) {
+        const dx = touches[0].clientX - touches[1].clientX;
+        const dy = touches[0].clientY - touches[1].clientY;
+        return Math.hypot(dx, dy);
+    }
+    
+    function handleTouchStart(e) {
+        e.preventDefault();
+        if (e.touches.length === 2) {
+            initialPinchDistance = getTouchDistance(e.touches);
+            initialScale = scale;
+        }
+    }
+    
+    function handleTouchMove(e) {
+        e.preventDefault();
+        if (e.touches.length === 2 && initialPinchDistance > 0) {
+            const newDistance = getTouchDistance(e.touches);
+            const scaleFactor = newDistance / initialPinchDistance;
+            scale = Math.min(5, Math.max(0.2, initialScale * scaleFactor));
+            drawCanvas();
+        }
+    }
+    
+    function uploadImage() {
+        fileInput.onchange = (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                img.src = ev.target.result;
+                img.onload = () => {
+                    imgLoaded = true;
+                    scale = 1;
+                    offsetX = 0;
+                    offsetY = 0;
+                    rotation = 0;
+                    lines = [];
+                    pxPerMm = null;
+                    nextId = 1;
+                    selectedLineId = null;
+                    updateLineListUI();
+                    drawCanvas();
+                    updateStatus('图片已加载，点击【加线】开始测量', false);
+                };
+            };
+            reader.readAsDataURL(file);
+        };
+        fileInput.click();
+    }
+    
+    function zoomIn() { scale = Math.min(5, scale * 1.2); drawCanvas(); }
+    function zoomOut() { scale = Math.max(0.2, scale / 1.2); drawCanvas(); }
+    function resetView() { scale = 1; offsetX = 0; offsetY = 0; drawCanvas(); }
+    function rotateLeft() { rotation -= 1; drawCanvas(); }
+    function rotateRight() { rotation += 1; drawCanvas(); }
+    function rotate90Left() { rotation -= 90; drawCanvas(); }
+    function rotate90Right() { rotation += 90; drawCanvas(); }
+    function resetAngle() { rotation = 0; drawCanvas(); }
+    
+    function exportData() {
+        if (lines.length === 0) {
+            updateStatus('没有可导出的线条数据', true);
+            return;
+        }
+        const exportObj = {
+            scale: pxPerMm,
+            unit: 'mm',
+            lines: lines.map(l => ({
+                id: l.id,
+                start: { x: l.x1, y: l.y1 },
+                end: { x: l.x2, y: l.y2 },
+                length_mm: l.realLength
+            }))
+        };
+        const jsonStr = JSON.stringify(exportObj, null, 2);
+        navigator.clipboard.writeText(jsonStr).then(() => {
+            updateStatus('数据已复制到剪贴板', false);
+        }).catch(() => {
+            updateStatus('复制失败，可手动选取', true);
+        });
+    }
+    
+    function saveImage() {
+        if (!imgLoaded) {
+            updateStatus('没有图片可保存', true);
+            return;
+        }
+        const link = document.createElement('a');
+        link.download = 'measurement.png';
+        link.href = canvas.toDataURL();
+        link.click();
+        updateStatus('图片已保存', false);
+    }
+    
+    canvas.addEventListener('mousedown', handleCanvasMouseDown);
+    window.addEventListener('mousemove', handleCanvasMouseMove);
+    window.addEventListener('mouseup', handleCanvasMouseUp);
+    canvas.addEventListener('touchstart', handleTouchStart);
+    canvas.addEventListener('touchmove', handleTouchMove);
+    canvas.addEventListener('touchend', (e) => { initialPinchDistance = 0; });
+    
+    document.getElementById('uploadBtn').onclick = uploadImage;
+    document.getElementById('zoomInBtn').onclick = zoomIn;
+    document.getElementById('zoomOutBtn').onclick = zoomOut;
+    document.getElementById('resetViewBtn').onclick = resetView;
+    document.getElementById('rotateLeftBtn').onclick = rotateLeft;
+    document.getElementById('rotateRightBtn').onclick = rotateRight;
+    document.getElementById('rotate90LeftBtn').onclick = rotate90Left;
+    document.getElementById('rotate90RightBtn').onclick = rotate90Right;
+    document.getElementById('resetAngleBtn').onclick = resetAngle;
+    document.getElementById('exportBtn').onclick = exportData;
+    document.getElementById('saveImageBtn').onclick = saveImage;
+    document.getElementById('calibrateBtn').onclick = calibrate;
+    document.getElementById('addLineBtn').onclick = addLine;
+    document.getElementById('deleteLineBtn').onclick = deleteSelectedLine;
+    document.getElementById('divideBtn').onclick = divideLines;
+    
+    drawCanvas();
+    updateStatus('就绪，点击【上传图片】开始', false);
+</script>
+</body>
+</html>
